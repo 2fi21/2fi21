@@ -1,15 +1,21 @@
+
+**`main.lua`** :
+
+```lua
 local ENV = ...
-local Assets = ENV.Assets
+local Assets = ENV.Assets or {}
 
 local Players    = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS        = game:GetService("UserInputService")
 local TS         = game:GetService("TweenService")
 local Lighting   = game:GetService("Lighting")
+local Http       = game:GetService("HttpService")
+local VU         = game:GetService("VirtualUser")
 local LP = Players.LocalPlayer
 
 local Cfg = {
-    Fly      = { on = false, speed = 60, boost = 2.6, smooth = 0.26 },
+    Fly      = { on = false, speed = 60, smooth = 0.26 },
     Walk     = { on = false, value = 40 },
     Jump     = { on = false, value = 90 },
     InfJump  = { on = false },
@@ -73,7 +79,8 @@ local function MakeFly(root)
     v.Parent = root
     local g = Instance.new("BodyGyro")
     g.MaxTorque = Vector3.one * 1e5
-    g.P = 3e4; g.D = 500
+    g.P = 3e4
+    g.D = 500
     g.CFrame = root.CFrame
     g.Parent = root
     FlyBV, FlyBG = v, g
@@ -91,15 +98,14 @@ local function SetFly(s)
     end
 end
 
-local flyVel = Vector3.zero
-RunService.RenderStepped:Connect(function(dt)
+RunService.RenderStepped:Connect(function()
     if not Cfg.Fly.on then return end
     local _, h, r = Char()
-    if not r then return end
+    if not h or not r then return end
     if not FlyBV or FlyBV.Parent ~= r then MakeFly(r); return end
     h:ChangeState(Enum.HumanoidStateType.Physics)
-    flyVel = Vector3.zero
     local c = Cam()
+    local vel = Vector3.zero
     if c then
         local d = Vector3.zero
         if Move.F then d += c.CFrame.LookVector end
@@ -109,13 +115,12 @@ RunService.RenderStepped:Connect(function(dt)
         if Move.U then d += Vector3.yAxis end
         if Move.Dn then d -= Vector3.yAxis end
         if d.Magnitude > 0 then d = d.Unit end
-        local mult = Move.B and 1 or 1
-        flyVel = flyVel:Lerp(d * Cfg.Fly.speed * mult, Cfg.Fly.smooth)
-        if not Cfg.Spin.on then
+        vel = d * Cfg.Fly.speed
+        if FlyBG and not Cfg.Spin.on then
             FlyBG.CFrame = CFrame.new(r.Position) * (c.CFrame - c.CFrame.Position)
         end
     end
-    FlyBV.Velocity = flyVel
+    FlyBV.Velocity = FlyBV.Velocity:Lerp(vel, Cfg.Fly.smooth)
 end)
 
 RunService.RenderStepped:Connect(function(dt)
@@ -125,24 +130,19 @@ RunService.RenderStepped:Connect(function(dt)
     local step = math.rad(Cfg.Spin.speed) * dt * 60
     if FlyBG then
         FlyBG.CFrame = FlyBG.CFrame * CFrame.Angles(0, step, 0)
-    else
-        r.CFrame = r.CFrame * CFrame.Angles(0, step, 0)
     end
 end)
 
 -- ══════════════════ mouvement ══════════════════
 
 RunService.Heartbeat:Connect(function()
-    local _, h = Char()
+    local c, h = Char()
     if not h then return end
     if Cfg.Walk.on then h.WalkSpeed = Cfg.Walk.value end
     if Cfg.Jump.on then h.JumpPower = Cfg.Jump.value end
-    if Cfg.Noclip.on then
-        local c = LP.Character
-        if c then
-            for _, p in ipairs(c:GetDescendants()) do
-                if p:IsA("BasePart") and p.CanCollide then p.CanCollide = false end
-            end
+    if Cfg.Noclip.on and c then
+        for _, p in ipairs(c:GetDescendants()) do
+            if p:IsA("BasePart") and p.CanCollide then p.CanCollide = false end
         end
     end
 end)
@@ -185,15 +185,15 @@ local function Target()
                     if on then
                         local dist = (Vector2.new(sc.X, sc.Y) - mid).Magnitude
                         if dist <= Cfg.Aimbot.fov and dist < bd then
-                            local ok = true
+                            local clear = true
                             if Cfg.Aimbot.wall then
                                 local rp = RaycastParams.new()
                                 rp.FilterType = Enum.RaycastFilterType.Exclude
                                 rp.FilterDescendantsInstances = filt
                                 local hit = workspace:Raycast(c.CFrame.Position, a.Position - c.CFrame.Position, rp)
-                                ok = (not hit) or hit.Instance:IsDescendantOf(p.Character)
+                                clear = (not hit) or hit.Instance:IsDescendantOf(p.Character)
                             end
-                            if ok then best, bd = a, dist end
+                            if clear then best, bd = a, dist end
                         end
                     end
                 end
@@ -215,7 +215,9 @@ RunService.RenderStepped:Connect(function()
         local dist = (root.Position - c.CFrame.Position).Magnitude
         pos += root.AssemblyLinearVelocity * Cfg.Aimbot.pred * dist
     end
-    c.CFrame = c.CFrame:Lerp(CFrame.lookAt(c.CFrame.Position, pos), Cfg.Aimbot.smooth)
+    local from = c.CFrame.Position
+    if (pos - from).Magnitude < 0.05 then return end
+    c.CFrame = c.CFrame:Lerp(CFrame.lookAt(from, pos), Cfg.Aimbot.smooth)
 end)
 
 -- ══════════════════ esp ══════════════════
@@ -233,11 +235,12 @@ local Esp = {}
 local function killEsp(p)
     local d = Esp[p]
     if not d then return end
-    for _, o in ipairs(d) do
-        if typeof(o) == "Instance" then
+    for _, o in pairs(d) do
+        if typeof(o) == "Drawing" then
+            pcall(function() o.Visible = false end)
+            pcall(function() o:Remove() end)
+        elseif typeof(o) == "Instance" then
             if o.Parent then o:Destroy() end
-        elseif o.Remove then
-            pcall(o.Remove, o)
         end
     end
     Esp[p] = nil
@@ -246,14 +249,14 @@ end
 local function mkDrawing(cls)
     if not Drawing then return nil end
     local ok, o = pcall(Drawing.new, cls)
-    if not ok then return end
+    if not ok or not o then return end
     o.Visible = false
     return o
 end
 
 local function buildEsp(p)
     if p == LP or Esp[p] or not p.Character then return end
-    local d = { lines = {}, bone = {} }
+    local d = { bone = {} }
     if Drawing then
         for i = 1, 4 do d["b" .. i] = mkDrawing("Square") end
         d.name = mkDrawing("Text")
@@ -262,31 +265,49 @@ local function buildEsp(p)
         d.hpBg = mkDrawing("Square")
         d.hpFn = mkDrawing("Square")
         for i = 1, #SKEL do d.bone[i] = mkDrawing("Line") end
-        d.name.Center = true
-        d.name.Size = 13
-        d.name.Outline = true
-        d.name.OutlineColor = Color3.new(0, 0, 0)
-        d.name.Color = Color3.fromRGB(240, 232, 255)
-        d.dist.Center = true
-        d.dist.Size = 11
-        d.dist.Outline = true
-        d.dist.OutlineColor = Color3.new(0, 0, 0)
-        d.dist.Color = Color3.fromRGB(200, 170, 255)
-        d.snap.Thickness = 1
-        d.snap.Color = Color3.fromRGB(200, 150, 255)
-        d.snap.Transparency = 0.5
-        for i = 1, 4 do
-            d["b" .. i].Filled = false
-            d["b" .. i].Thickness = 1
-            d["b" .. i].Color = Color3.fromRGB(190, 110, 255)
+
+        if d.name then
+            d.name.Center = true
+            d.name.Size = 13
+            d.name.Outline = true
+            d.name.OutlineColor = Color3.new()
+            d.name.Color = Color3.fromRGB(240, 232, 255)
         end
-        d.hpBg.Filled = true
-        d.hpBg.Color = Color3.fromRGB(20, 15, 26)
-        d.hpFn.Filled = true
+        if d.dist then
+            d.dist.Center = true
+            d.dist.Size = 11
+            d.dist.Outline = true
+            d.dist.OutlineColor = Color3.new()
+            d.dist.Color = Color3.fromRGB(200, 170, 255)
+        end
+        if d.snap then
+            d.snap.Thickness = 1
+            d.snap.Color = Color3.fromRGB(200, 150, 255)
+            d.snap.Transparency = 0.5
+        end
+        for i = 1, 4 do
+            local o = d["b" .. i]
+            if o then
+                o.Filled = false
+                o.Thickness = 1
+                o.Color = Color3.fromRGB(190, 110, 255)
+            end
+        end
+        if d.hpBg then
+            d.hpBg.Filled = true
+            d.hpBg.Color = Color3.fromRGB(20, 15, 26)
+        end
+        if d.hpFn then
+            d.hpFn.Filled = true
+            d.hpFn.Color = Color3.fromRGB(150, 240, 160)
+        end
         for i = 1, #SKEL do
-            d.bone[i].Thickness = 1
-            d.bone[i].Color = Color3.fromRGB(235, 220, 255)
-            d.bone[i].Transparency = 0.35
+            local o = d.bone[i]
+            if o then
+                o.Thickness = 1
+                o.Color = Color3.fromRGB(235, 220, 255)
+                o.Transparency = 0.35
+            end
         end
     end
     if Cfg.Esp.cham then
@@ -306,25 +327,24 @@ local function buildEsp(p)
 end
 
 local function hideAll(d)
-    for k, o in pairs(d) do
-        if k ~= "lines" and k ~= "bone" and k ~= "hl" then
-            if typeof(o) == "Instance" then o.Visible = false end
+    for _, o in pairs(d) do
+        if typeof(o) == "Drawing" then
+            pcall(function() o.Visible = false end)
+        elseif typeof(o) == "Instance" then
+            o.Visible = false
         end
     end
-    for _, o in ipairs(d.bone) do if o then o.Visible = false end end
 end
 
 RunService.RenderStepped:Connect(function()
     local c = Cam()
     if not c then return end
-    local meRoot
-    local _, _, mr = Char()
-    meRoot = mr
+    local _, _, meRoot = Char()
     local anchor = ANCHORS[Cfg.Esp.anchor] or ANCHORS[1]
     local origin = Vector2.new(c.ViewportSize.X * anchor.x, c.ViewportSize.Y * anchor.y)
 
     for p in pairs(Esp) do
-        if not p.Character or not Cfg.Esp.on then killEsp(p) end
+        if not Cfg.Esp.on or not p.Character then killEsp(p) end
     end
     if not Cfg.Esp.on then return end
 
@@ -338,35 +358,31 @@ RunService.RenderStepped:Connect(function()
                 local d = Esp[p]
                 local dist = math.floor((root.Position - c.CFrame.Position).Magnitude)
                 if d and dist <= Cfg.Esp.max then
-                    local ok1, top = pcall(function()
+                    local okT, top = pcall(function()
                         return c:WorldToViewportPoint(head.Position + Vector3.yAxis * 0.9)
                     end)
-                    local ok2, bot = pcall(function()
+                    local okB, bot = pcall(function()
                         return c:WorldToViewportPoint(root.Position - Vector3.yAxis * 2.6)
                     end)
-                    if ok1 and ok2 and top.Z > 0 then
+                    if okT and okB and type(top) == "Vector3" and top.Z > 0 then
                         local hgt = math.max(math.abs(bot.Y - top.Y), 12)
                         local wid = hgt * 0.52
                         local x = top.X - wid / 2
-                        local cl = Cfg.Esp.box and Color3.fromRGB(190, 110, 255) or Color3.new()
-                        local hcol = h.Health > h.MaxHealth * 0.5
-                            and Color3.fromRGB(150, 240, 160)
-                            or Color3.fromRGB(255, 110, 130)
+                        local ratio = math.clamp(h.Health / h.MaxHealth, 0, 1)
 
-                        if d.b1 then
-                            local segs = {
-                                { x, top.Y, wid, 1 },
-                                { x, bot.Y, wid, 1 },
-                                { x, top.Y, 1, hgt },
-                                { x + wid, top.Y, 1, hgt },
-                            }
-                            for i = 1, 4 do
-                                local o = d["b" .. i]
+                        local segs = {
+                            { x, top.Y, wid, 1 },
+                            { x, bot.Y, wid, 1 },
+                            { x, top.Y, 1, hgt },
+                            { x + wid, top.Y, 1, hgt },
+                        }
+                        for i = 1, 4 do
+                            local o = d["b" .. i]
+                            if o then
                                 o.Visible = Cfg.Esp.box
                                 if Cfg.Esp.box then
                                     o.Size = Vector2.new(segs[i][3], segs[i][4])
                                     o.Position = Vector2.new(segs[i][1], segs[i][2])
-                                    o.Color = cl
                                 end
                             end
                         end
@@ -385,17 +401,18 @@ RunService.RenderStepped:Connect(function()
                             d.hpBg.Visible = Cfg.Esp.hp
                             d.hpFn.Visible = Cfg.Esp.hp
                             if Cfg.Esp.hp then
-                                local ratio = math.clamp(h.Health / h.MaxHealth, 0, 1)
                                 d.hpBg.Size = Vector2.new(3, hgt)
                                 d.hpBg.Position = Vector2.new(x - 5, top.Y)
                                 d.hpFn.Size = Vector2.new(3, hgt * ratio)
                                 d.hpFn.Position = Vector2.new(x - 5, bot.Y - hgt * ratio)
-                                d.hpFn.Color = hcol
+                                d.hpFn.Color = ratio > 0.5
+                                    and Color3.fromRGB(150, 240, 160)
+                                    or Color3.fromRGB(255, 110, 130)
                             end
                         end
-                        if d.snap and meRoot then
-                            d.snap.Visible = Cfg.Esp.snap
-                            if Cfg.Esp.snap then
+                        if d.snap then
+                            d.snap.Visible = Cfg.Esp.snap and meRoot ~= nil
+                            if d.snap.Visible then
                                 d.snap.From = origin
                                 d.snap.To = Vector2.new(top.X, top.Y + hgt / 2)
                             end
@@ -406,9 +423,8 @@ RunService.RenderStepped:Connect(function()
                                 if o then
                                     local a = p.Character:FindFirstChild(pair[1])
                                     local b = p.Character:FindFirstChild(pair[2])
-                                    local show = Cfg.Esp.skel and a and b
-                                    o.Visible = show and true or false
-                                    if show then
+                                    o.Visible = Cfg.Esp.skel and a ~= nil and b ~= nil
+                                    if o.Visible then
                                         local _, pa = c:WorldToViewportPoint(a.Position)
                                         local _, pb = c:WorldToViewportPoint(b.Position)
                                         o.From = pa
@@ -432,7 +448,6 @@ end)
 
 local WorldBackup = {}
 local function applyWorld()
-    if Cfg.World.fullbright == (WorldBackup.fb or false) then else end
     if Cfg.World.fullbright then
         WorldBackup.bright = WorldBackup.bright or Lighting.Brightness
         WorldBackup.amb = WorldBackup.amb or Lighting.Ambient
@@ -451,16 +466,11 @@ local function applyWorld()
     elseif WorldBackup.fog then
         Lighting.FogEnd = WorldBackup.fog
     end
-    if Cfg.World.shadows then
-        Lighting.GlobalShadows = false
-    else
-        Lighting.GlobalShadows = true
-    end
+    Lighting.GlobalShadows = not Cfg.World.shadows
 end
 
 -- ══════════════════ anti-afk ══════════════════
 
-local VU = game:GetService("VirtualUser")
 LP.Idled:Connect(function()
     if not Cfg.AntiAfk.on then return end
     VU:CaptureController()
@@ -478,14 +488,14 @@ local function saveCfg()
             for k2, v2 in pairs(v) do copy[k][k2] = v2 end
         end
     end
-    pcall(writefile, "2fi21/config.json", game:GetService("HttpService"):JSONEncode(copy))
+    pcall(writefile, "2fi21/config.json", Http:JSONEncode(copy))
 end
 
 local function loadCfg()
     if not (isfile and readfile) then return end
     if not isfile("2fi21/config.json") then return end
     local ok, data = pcall(function()
-        return game:GetService("HttpService"):JSONDecode(readfile("2fi21/config.json"))
+        return Http:JSONDecode(readfile("2fi21/config.json"))
     end)
     if not ok or type(data) ~= "table" then return end
     for k, v in pairs(data) do
@@ -516,7 +526,7 @@ local function tw(o, t, props)
 end
 local function glass(o, radius, alpha)
     new("UICorner", { CornerRadius = UDim.new(0, radius or 10) }, o)
-    new("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Thickness = 1, Transparency = alpha or 0.86 }, o)
+    new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = alpha or 0.86 }, o)
     new("UIGradient", {
         Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.new(1, 1, 1)),
         Transparency = NumberSequence.new({
@@ -534,15 +544,25 @@ local function mark(parent, size)
     }, parent)
     new("UICorner", { CornerRadius = UDim.new(0, math.floor(size * 0.29)) }, f)
     new("UIGradient", { Color = ColorSequence.new(A2, A1), Rotation = 140 }, f)
-    new("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Thickness = 1, Transparency = 0.55 }, f)
-    new("TextLabel", {
-        Size = UDim2.fromScale(1, 1),
-        BackgroundTransparency = 1,
-        Font = Enum.Font.GothamBlack,
-        TextSize = math.floor(size * 0.52),
-        TextColor3 = Color3.new(1, 1, 1),
-        Text = "2",
-    }, f)
+    new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.55 }, f)
+    if Assets.Logo and Assets.Logo ~= "" then
+        local img = new("ImageLabel", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            Image = Assets.Logo,
+            ScaleType = Enum.ScaleType.Crop,
+        }, f)
+        new("UICorner", { CornerRadius = UDim.new(0.29, 0) }, img)
+    else
+        new("TextLabel", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            Font = Enum.Font.GothamBlack,
+            TextSize = math.floor(size * 0.52),
+            TextColor3 = Color3.new(1, 1, 1),
+            Text = "2",
+        }, f)
+    end
     return f
 end
 
@@ -553,6 +573,17 @@ local sg = new("ScreenGui", {
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
     IgnoreGuiInset = true,
 }, holder)
+
+local halo = new("Frame", {
+    Size = UDim2.fromOffset(Cfg.Aimbot.fov * 2, Cfg.Aimbot.fov * 2),
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    BackgroundTransparency = 1,
+    Visible = false,
+    ZIndex = 1,
+}, sg)
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, halo)
+new("UIStroke", { Color = A1, Thickness = 1, Transparency = 0.5 }, halo)
 
 local toastBox = new("Frame", {
     Size = UDim2.fromOffset(210, 200),
@@ -724,7 +755,7 @@ local function banner(parent, key, title, sub)
     new("UICorner", { CornerRadius = UDim.new(0, 12) }, f)
     new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(46, 22, 68), Color3.fromRGB(26, 17, 36)), Rotation = 25 }, f)
     new("UIStroke", { Color = A2, Thickness = 1, Transparency = 0.7 }, f)
-    local url = Assets and Assets.Banners and Assets.Banners[key]
+    local url = Assets.Banners and Assets.Banners[key]
     if url and url ~= "" then
         local img = new("ImageLabel", {
             Size = UDim2.fromScale(1, 1),
@@ -1119,10 +1150,13 @@ toggle(pWorld, 7, "Anti-AFK", function() return Cfg.AntiAfk.on end, function(s) 
 -- page config
 banner(pCfg, "Config", "Config", "sauvegarde locale du profil")
 section(pCfg, "profil", 2)
-button(pCfg, 3, "Sauvegarder", function() saveCfg() end)
+button(pCfg, 3, "Sauvegarder", function()
+    saveCfg()
+    return true
+end)
 button(pCfg, 4, "Charger", function()
     loadCfg()
-    notify("profil chargé, réactive tes modules")
+    return true
 end)
 button(pCfg, 5, "Tout couper", function()
     for _, t in ipairs(toggles) do
@@ -1132,6 +1166,7 @@ button(pCfg, 5, "Tout couper", function()
     halo.Visible = false
     KillFly()
     for p in pairs(Esp) do killEsp(p) end
+    return true
 end, Color3.fromRGB(126, 34, 52))
 
 section(pCfg, "infos", 6)
@@ -1192,7 +1227,10 @@ local function refreshList()
         end
     end
 end
-button(pTp, 4, "Rafraîchir la liste", function() refreshList() end)
+button(pTp, 4, "Rafraîchir la liste", function()
+    refreshList()
+    return true
+end)
 
 section(pTp, "position", 5)
 local wpName = new("TextBox", {
@@ -1216,6 +1254,7 @@ button(pTp, 7, "Enregistrer la position", function()
     local p = r.Position
     pcall(writefile, "2fi21/wp_" .. wpName.Text .. ".txt",
         p.X .. "," .. p.Y .. "," .. p.Z)
+    return true
 end)
 button(pTp, 8, "Aller à la position", function()
     if not (isfile and readfile) then return false end
@@ -1226,21 +1265,12 @@ button(pTp, 8, "Aller à la position", function()
     local x, y, z = string.match(data, "([^,]+),([^,]+),([^,]+)")
     if not x then return false end
     local _, _, r = Char()
-    if r then r.CFrame = CFrame.new(tonumber(x), tonumber(y), tonumber(z)) end
+    if not r then return false end
+    r.CFrame = CFrame.new(tonumber(x), tonumber(y), tonumber(z))
+    return true
 end)
 
--- halo, onglets, portrait
-local halo = new("Frame", {
-    Size = UDim2.fromOffset(Cfg.Aimbot.fov * 2, Cfg.Aimbot.fov * 2),
-    AnchorPoint = Vector2.new(0.5, 0.5),
-    Position = UDim2.fromScale(0.5, 0.5),
-    BackgroundTransparency = 1,
-    Visible = false,
-    ZIndex = 1,
-}, sg)
-new("UICorner", { CornerRadius = UDim.new(1, 0) }, halo)
-new("UIStroke", { Color = A1, Thickness = 1, Transparency = 0.5 }, halo)
-
+-- onglets
 local tabs = {}
 local function selectTab(entry)
     for _, o in ipairs(tabs) do
@@ -1356,7 +1386,6 @@ local function setHidden(s)
         task.delay(0.16, function()
             main.Visible = false
             logoBtn.Visible = true
-            tw(logoBtn, 0.2, { Size = UDim2.fromOffset(52, 52) })
         end)
     else
         logoBtn.Visible = false
@@ -1369,7 +1398,10 @@ logoBtn.MouseButton1Click:Connect(function()
     if not lDrag then setHidden(false) end
 end)
 closeB.MouseButton1Click:Connect(function()
-    for _, t in ipairs(toggles) do t.set(false); t.paint(false) end
+    for _, t in ipairs(toggles) do
+        t.set(false)
+        t.paint(false)
+    end
     KillFly()
     for p in pairs(Esp) do killEsp(p) end
     sg:Destroy()

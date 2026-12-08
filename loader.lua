@@ -1,8 +1,4 @@
-
-`loader.lua` :
-
-```lua
-local VER = "5.0.0"
+local VER = "5.0.1"
 local BASE = "https://cdn.jsdelivr.net/gh/2fi21/2fi21@main/"
 
 if getgenv()._2fi21 then pcall(function() getgenv()._2fi21() end) end
@@ -15,8 +11,11 @@ local function get(path)
     return res
 end
 
+local okA, assets = pcall(function() return loadstring(get("assets.lua"))() end)
+if not okA or type(assets) ~= "table" then assets = {} end
+
 local env = {
-    Assets = loadstring(get("assets.lua"))(),
+    Assets = assets,
     Source = get("main.lua"),
     Version = VER,
 }
