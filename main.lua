@@ -1,6 +1,6 @@
--- 2fi21 / main.lua (v7.0.0)
-local Assets, VER = ...
-local report = getgenv()._2fi21_report or function() end
+local ENV = ... or {}
+local AS = ENV.Assets or {}
+local report = ENV.report or function(w, e) print(w, e) end
 
 local P          = game:GetService("Players")
 local UIS        = game:GetService("UserInputService")
@@ -13,15 +13,15 @@ local TPS        = game:GetService("TeleportService")
 local LP         = P.LocalPlayer
 local holder     = (gethui and gethui()) or LP:WaitForChild("PlayerGui")
 
-local LOGO = (type(Assets) == "table" and Assets.Logo) or "rbxassetid://128249255589886"
-local BANNER = (type(Assets) == "table" and Assets.Banners) or {
-	Vol = "rbxassetid://6034684930",
-	Combat = "rbxassetid://6127251861",
-	Visuel = "rbxassetid://5329252136",
-	Monde = "rbxassetid://3880113489",
-	Joueurs = "rbxassetid://6035044703",
-	Config = "",
-}
+local VER = ENV.Version or "7.2.0"
+
+local A1    = AS.A1    or Color3.fromRGB(158, 78, 245)
+local A2    = AS.A2    or Color3.fromRGB(226, 110, 255)
+local BG    = AS.BG    or Color3.fromRGB(9, 7, 13)
+local SURF  = AS.SURF  or Color3.fromRGB(18, 14, 24)
+local SURF2 = AS.SURF2 or Color3.fromRGB(29, 22, 39)
+local TXT   = AS.TXT   or Color3.fromRGB(240, 236, 248)
+local MUT   = AS.MUT   or Color3.fromRGB(144, 130, 165)
 
 local function hook(evt, name, fn)
 	evt:Connect(function(...)
@@ -29,8 +29,6 @@ local function hook(evt, name, fn)
 		if not ok then report(name, err) end
 	end)
 end
-
-local bootOk, bootErr = xpcall(function()
 
 local Cfg = {
 	Fly      = { on = false, speed = 70, smooth = 0.26 },
@@ -85,8 +83,6 @@ local function sameTeam(p)
 	local me = LP.Team
 	return me ~= nil and p.Team == me
 end
-
--- vol
 
 local FlyBV, FlyBG, spinAcc = nil, nil, 0
 
@@ -157,8 +153,6 @@ hook(RunService.RenderStepped, "vol", function(dt)
 	FlyBV.Velocity = FlyBV.Velocity:Lerp(vel, Cfg.Fly.smooth)
 end)
 
--- mouvement
-
 hook(RunService.Heartbeat, "mouvement", function()
 	local c, h = Char()
 	if not h then return end
@@ -218,8 +212,6 @@ LP.Idled:Connect(function()
 	task.delay(1, function() VU:Button2Up(Vector2.zero, Cam().CFrame) end)
 end)
 
--- aimbot
-
 local function Target()
 	local c = Cam()
 	if not c then return end
@@ -270,10 +262,7 @@ hook(RunService.RenderStepped, "aimbot", function()
 	c.CFrame = c.CFrame:Lerp(CFrame.lookAt(from, pos), Cfg.Aimbot.smooth)
 end)
 
--- suivi / spectate
-
-local Spectate
-local followName, specName = nil, nil
+local followName, specName, specOn = nil, nil, false
 
 hook(RunService.Heartbeat, "suivi", function()
 	local _, _, me = Char()
@@ -281,7 +270,7 @@ hook(RunService.Heartbeat, "suivi", function()
 	local p = followName and P:FindFirstChild(followName)
 	local r = p and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
 	if r then me.CFrame = r.CFrame * CFrame.new(0, 3, 4) end
-	if Spectate then
+	if specOn then
 		local sp = specName and P:FindFirstChild(specName)
 		local sr = sp and sp.Character and sp.Character:FindFirstChild("Head")
 		local c = Cam()
@@ -291,8 +280,6 @@ hook(RunService.Heartbeat, "suivi", function()
 		end
 	end
 end)
-
--- esp
 
 local SKEL = {
 	{"Head","UpperTorso"},{"UpperTorso","LowerTorso"},
@@ -507,8 +494,6 @@ hook(RunService.RenderStepped, "esp", function()
 	end
 end)
 
--- monde
-
 local WB = {}
 local function applyWorld()
 	if Cfg.World.fullbright then
@@ -534,8 +519,6 @@ local function applyWorld()
 	Lighting.GlobalShadows = not Cfg.World.shadows
 end
 
--- config
-
 local function saveCfg()
 	if not writefile then return end
 	local copy = {}
@@ -559,16 +542,6 @@ local function loadCfg()
 	end
 end
 
--- interface
-
-local A1    = Color3.fromRGB(158, 78, 245)
-local A2    = Color3.fromRGB(226, 110, 255)
-local BG    = Color3.fromRGB(9, 7, 13)
-local SURF  = Color3.fromRGB(18, 14, 24)
-local SURF2 = Color3.fromRGB(29, 22, 39)
-local TXT   = Color3.fromRGB(240, 236, 248)
-local MUT   = Color3.fromRGB(144, 130, 165)
-
 local function new(cls, props, parent)
 	local o = Instance.new(cls)
 	for k, v in pairs(props) do o[k] = v end
@@ -590,34 +563,34 @@ local function glass(o, radius, alpha)
 		Rotation = 90,
 	}, o)
 end
+
 local function mark(parent, size, circle)
 	local f = new("Frame", {
 		Size = UDim2.fromOffset(size, size),
 		BackgroundColor3 = A1,
 		BorderSizePixel = 0,
+		ClipsDescendants = true,
 	}, parent)
-	new("UICorner", {
-		CornerRadius = circle and UDim.new(1, 0) or UDim.new(0, math.floor(size * 0.29)),
+	local rad = circle and UDim.new(1, 0) or UDim.new(0, math.floor(size * 0.3))
+	new("UICorner", { CornerRadius = rad }, f)
+	new("UIGradient", { Color = ColorSequence.new(A2, A1), Rotation = 145 }, f)
+	new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.45 }, f)
+	local gl = new("Frame", {
+		Size = UDim2.new(1, 0, 0.48, 0),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.76,
+		BorderSizePixel = 0,
+		ZIndex = 2,
 	}, f)
-	new("UIGradient", { Color = ColorSequence.new(A2, A1), Rotation = 140 }, f)
-	new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.55 }, f)
-	local img = new("ImageLabel", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Image = LOGO,
-		ScaleType = Enum.ScaleType.Crop,
-	}, f)
-	new("UICorner", {
-		CornerRadius = circle and UDim.new(1, 0) or UDim.new(0.29, 0),
-	}, img)
+	new("UICorner", { CornerRadius = rad }, gl)
 	new("TextLabel", {
-		Size = UDim2.fromScale(1, 1),
+		Size = UDim2.new(1, 0, 1, 0),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.GothamBlack,
-		TextSize = math.floor(size * 0.5),
+		TextSize = math.floor(size * 0.42),
 		TextColor3 = Color3.new(1, 1, 1),
-		Text = "2",
-		ZIndex = 2,
+		Text = "2F",
+		ZIndex = 3,
 	}, f)
 	return f
 end
@@ -695,6 +668,7 @@ local main = new("Frame", {
 	BorderSizePixel = 0,
 	Active = true,
 	Visible = false,
+	ClipsDescendants = false,
 	ZIndex = 50,
 }, sg)
 new("UICorner", { CornerRadius = UDim.new(0, 18) }, main)
@@ -705,10 +679,11 @@ local head = new("Frame", {
 	Size = UDim2.new(1, 0, 0, 60),
 	BackgroundColor3 = SURF,
 	BorderSizePixel = 0,
+	ClipsDescendants = true,
 	ZIndex = 51,
 }, main)
 new("UICorner", { CornerRadius = UDim.new(0, 18) }, head)
-new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(30, 19, 44), Color3.fromRGB(66, 28, 86)) }, head)
+new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(34, 21, 50), Color3.fromRGB(74, 30, 96)), Rotation = 20 }, head)
 glass(head, 18, 0.9)
 mark(head, 30).Position = UDim2.fromOffset(16, 15)
 
@@ -730,7 +705,7 @@ new("TextLabel", {
 	Font = Enum.Font.Gotham,
 	TextSize = 10,
 	TextXAlignment = Enum.TextXAlignment.Left,
-	TextColor3 = Color3.fromRGB(168, 146, 195),
+	TextColor3 = Color3.fromRGB(182, 158, 208),
 	Text = "el ula  ·  v" .. VER,
 	ZIndex = 52,
 }, head)
@@ -798,7 +773,7 @@ end
 local pVol, pCombat, pVis, pWorld, pPlayers, pCfg = page(), page(), page(), page(), page(), page()
 local toggles = {}
 
-local function banner(parent, key, title, sub)
+local function banner(parent, title, sub)
 	local f = new("Frame", {
 		Size = UDim2.new(1, 0, 0, 68),
 		BackgroundColor3 = SURF2,
@@ -808,49 +783,58 @@ local function banner(parent, key, title, sub)
 		ZIndex = 52,
 	}, parent)
 	new("UICorner", { CornerRadius = UDim.new(0, 12) }, f)
-	new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(52, 24, 76), Color3.fromRGB(24, 16, 34)), Rotation = 25 }, f)
-	new("UIStroke", { Color = A2, Thickness = 1, Transparency = 0.65 }, f)
-	local url = BANNER[key]
-	if url and url ~= "" then
-		local img = new("ImageLabel", {
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			Image = url,
-			ScaleType = Enum.ScaleType.Crop,
-			ImageTransparency = 0.5,
+	new("UIGradient", {
+		Color = ColorSequence.new(Color3.fromRGB(64, 28, 92), Color3.fromRGB(22, 15, 32)),
+		Rotation = 25,
+	}, f)
+	for i = 1, 3 do
+		local c = new("Frame", {
+			Size = UDim2.fromOffset(120 + i * 40, 120 + i * 40),
+			Position = UDim2.fromOffset(-40 + i * 110, -50 + i * 12),
+			BackgroundColor3 = A2,
+			BackgroundTransparency = 0.83 + i * 0.03,
+			BorderSizePixel = 0,
 			ZIndex = 52,
 		}, f)
-		new("UICorner", { CornerRadius = UDim.new(0, 12) }, img)
-		new("UIGradient", {
-			Color = ColorSequence.new(Color3.fromRGB(10, 8, 14)),
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.35),
-				NumberSequenceKeypoint.new(1, 0.9),
-			}),
-			Rotation = 90,
-		}, img)
+		new("UICorner", { CornerRadius = UDim.new(1, 0) }, c)
 	end
+	local line = new("Frame", {
+		Size = UDim2.new(0, 60, 0, 2),
+		Position = UDim2.fromOffset(14, 18),
+		BackgroundColor3 = A2,
+		BorderSizePixel = 0,
+		ZIndex = 54,
+	}, f)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, line)
+	new("UIGradient", {
+		Color = ColorSequence.new(A2, A1),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, line)
+	new("UIStroke", { Color = A2, Thickness = 1, Transparency = 0.6 }, f)
 	new("TextLabel", {
 		Size = UDim2.new(1, -20, 0, 20),
-		Position = UDim2.fromOffset(14, 26),
+		Position = UDim2.fromOffset(14, 28),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.GothamBlack,
 		TextSize = 17,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextColor3 = TXT,
 		Text = title,
-		ZIndex = 54,
+		ZIndex = 55,
 	}, f)
 	new("TextLabel", {
 		Size = UDim2.new(1, -20, 0, 16),
-		Position = UDim2.fromOffset(14, 45),
+		Position = UDim2.fromOffset(14, 46),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.Gotham,
 		TextSize = 10,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextColor3 = Color3.fromRGB(202, 182, 226),
+		TextColor3 = Color3.fromRGB(206, 184, 230),
 		Text = sub,
-		ZIndex = 54,
+		ZIndex = 55,
 	}, f)
 end
 
@@ -990,7 +974,6 @@ local function stepper(parent, order, label, min, max, step, get, set)
 	end
 	mkBtn("−", -76, -step)
 	mkBtn("+", -26, step)
-	return { refresh = function() val.Text = tostring(get()) end }
 end
 
 local function cycler(parent, order, label, list, getIndex, setIndex, fmt)
@@ -1081,9 +1064,7 @@ local function button(parent, order, txt, fn, col, height)
 	return b
 end
 
--- page vol
-
-banner(pVol, "Vol", "Vol", "déplacement, vitesse, saut")
+banner(pVol, "Vol", "déplacement, vitesse, saut")
 section(pVol, "vol", 2)
 toggle(pVol, 3, "Fly", function() return Cfg.Fly.on end, SetFly)
 stepper(pVol, 4, "Vitesse vol", 10, 500, 10, function() return Cfg.Fly.speed end, function(n) Cfg.Fly.speed = n end)
@@ -1121,9 +1102,7 @@ toggle(pVol, 16, "Noclip", function() return Cfg.Noclip.on end, function(s) Cfg.
 toggle(pVol, 17, "Gravité custom", function() return Cfg.Gravity.on end, function(s) Cfg.Gravity.on = s end)
 stepper(pVol, 18, "Gravité", 0, 300, 10, function() return Cfg.Gravity.value end, function(n) Cfg.Gravity.value = n end)
 
--- page combat
-
-banner(pCombat, "Combat", "Combat", "visée, prédiction, emote")
+banner(pCombat, "Combat", "visée, prédiction, emote")
 section(pCombat, "viser", 2)
 toggle(pCombat, 3, "Aimbot", function() return Cfg.Aimbot.on end, function(s)
 	Cfg.Aimbot.on = s
@@ -1162,9 +1141,7 @@ local emoteBox = new("TextBox", {
 glass(emoteBox, 9, 0.85)
 emoteBox.FocusLost:Connect(function() Cfg.Emote.id = emoteBox.Text end)
 
--- page visuel
-
-banner(pVis, "Visuel", "Visuel", "esp, chams, squelettes, tracers")
+banner(pVis, "Visuel", "esp, chams, squelettes, tracers")
 section(pVis, "joueurs", 2)
 toggle(pVis, 3, "ESP", function() return Cfg.Esp.on end, function(s)
 	Cfg.Esp.on = s
@@ -1199,9 +1176,7 @@ toggle(pVis, 17, "Sans ombres", function() return Cfg.World.shadows end, functio
 	applyWorld()
 end)
 
--- page monde
-
-banner(pWorld, "Monde", "Monde", "rendu, temps, personnage")
+banner(pWorld, "Monde", "rendu, temps, personnage")
 section(pWorld, "avatar", 2)
 toggle(pWorld, 3, "Cacher mon perso", function() return Cfg.HideSelf.on end, function(s) Cfg.HideSelf.on = s end)
 button(pWorld, 4, "Réinitialiser mon perso", function()
@@ -1231,9 +1206,7 @@ button(pWorld, 8, "Heure : nuit", function()
 end)
 toggle(pWorld, 9, "Anti-AFK", function() return Cfg.AntiAfk.on end, function(s) Cfg.AntiAfk.on = s end)
 
--- page joueurs
-
-banner(pPlayers, "Joueurs", "Joueurs", "voir, suivre, téléporter")
+banner(pPlayers, "Joueurs", "voir, suivre, téléporter")
 section(pPlayers, "recherche", 2)
 local filtBox = new("TextBox", {
 	Size = UDim2.new(1, 0, 0, 28),
@@ -1260,7 +1233,7 @@ local listF = new("Frame", {
 }, pPlayers)
 new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, listF)
 
-local specOn, followOn = false, false
+local followOn = false
 
 local function refreshList()
 	for _, c in ipairs(listF:GetChildren()) do
@@ -1325,7 +1298,6 @@ local function refreshList()
 			mini("◉", -26, function()
 				specOn = not specOn
 				specName = specOn and p.Name or nil
-				Spectate = specOn
 				notify(specOn and ("spec " .. p.Name) or "spec coupé")
 			end)
 		end
@@ -1335,9 +1307,7 @@ end
 button(pPlayers, 5, "Rafraîchir", function() refreshList(); return true end)
 filtBox:GetPropertyChangedSignal("Text"):Connect(refreshList)
 
--- page config
-
-banner(pCfg, "Config", "Config", "sauvegarde et infos")
+banner(pCfg, "Config", "sauvegarde et infos")
 section(pCfg, "profil", 2)
 button(pCfg, 3, "Sauvegarder", function() saveCfg(); return true end)
 button(pCfg, 4, "Charger", function()
@@ -1387,8 +1357,6 @@ local statLbl = new("TextLabel", {
 }, pCfg)
 glass(statLbl, 10, 0.9)
 
--- onglets
-
 local tabs = {}
 local function selectTab(entry)
 	for _, o in ipairs(tabs) do
@@ -1428,8 +1396,6 @@ tabBtn("☻", 4, pPlayers)
 tabBtn("⟳", 5, pCfg)
 selectTab(tabs[1])
 
--- hud
-
 local wm = new("Frame", {
 	Size = UDim2.fromOffset(228, 32),
 	Position = UDim2.new(1, -20, 0, 16),
@@ -1465,24 +1431,22 @@ local fpsLbl = new("TextLabel", {
 	ZIndex = 61,
 }, wm)
 
--- logo rond replié
-
 local logoBtn = new("TextButton", {
 	Size = UDim2.fromOffset(56, 56),
 	Position = UDim2.new(0, 24, 0.5, -28),
 	BackgroundColor3 = BG,
-	BackgroundTransparency = 0.15,
+	BackgroundTransparency = 0.12,
 	BorderSizePixel = 0,
 	AutoButtonColor = false,
 	Visible = false,
 	ZIndex = 120,
 }, sg)
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, logoBtn)
-new("UIStroke", { Color = A2, Thickness = 1, Transparency = 0.4 }, logoBtn)
-local logoGlow = new("UIStroke", { Color = A1, Thickness = 5, Transparency = 0.85 }, logoBtn)
+new("UIStroke", { Color = A2, Thickness = 1, Transparency = 0.35 }, logoBtn)
+local logoGlow = new("UIStroke", { Color = A1, Thickness = 5, Transparency = 0.82 }, logoBtn)
 mark(logoBtn, 34, true).Position = UDim2.new(0.5, -17, 0.5, -17)
 logoBtn.MouseEnter:Connect(function() tw(logoBtn, 0.12, { Size = UDim2.fromOffset(62, 62), BackgroundTransparency = 0 }) end)
-logoBtn.MouseLeave:Connect(function() tw(logoBtn, 0.12, { Size = UDim2.fromOffset(56, 56), BackgroundTransparency = 0.15 }) end)
+logoBtn.MouseLeave:Connect(function() tw(logoBtn, 0.12, { Size = UDim2.fromOffset(56, 56), BackgroundTransparency = 0.12 }) end)
 
 local lDrag, lStart, lPos, lMoved = false, nil, nil, 0
 logoBtn.InputBegan:Connect(function(i)
@@ -1506,10 +1470,6 @@ UIS.InputChanged:Connect(function(i)
 			math.clamp(lPos.Y.Offset + d.Y, 0, vh - 58)
 		)
 	end
-end)
-UIS.InputEnded:Connect(function(i)
-	if i.UserInputType == Enum.UserInputType.MouseButton1
-		or i.UserInputType == Enum.UserInputType.Touch then lDrag = false end
 end)
 
 local function setHidden(s)
@@ -1539,7 +1499,6 @@ end
 closeB.MouseButton1Click:Connect(function()
 	cleanup()
 	sg:Destroy()
-	if getgenv()._2fi21_panel then getgenv()._2fi21_panel() end
 end)
 
 local drag, ds, sp2 = false, nil, nil
@@ -1558,10 +1517,11 @@ UIS.InputChanged:Connect(function(i)
 end)
 UIS.InputEnded:Connect(function(i)
 	if i.UserInputType == Enum.UserInputType.MouseButton1
-		or i.UserInputType == Enum.UserInputType.Touch then drag = false end
+		or i.UserInputType == Enum.UserInputType.Touch then
+		drag = false
+		lDrag = false
+	end
 end)
-
--- intro
 
 local intro = new("Frame", {
 	Size = UDim2.fromScale(1, 1),
@@ -1597,7 +1557,7 @@ local isub = new("TextLabel", {
 	BackgroundTransparency = 1,
 	Font = Enum.Font.Gotham,
 	TextSize = 11,
-	TextColor3 = Color3.fromRGB(175, 152, 200),
+	TextColor3 = Color3.fromRGB(182, 158, 208),
 	TextTransparency = 1,
 	Text = "el ula  ·  v" .. VER,
 	ZIndex = 202,
@@ -1641,8 +1601,6 @@ task.spawn(function()
 	applyWorld()
 end)
 
--- boucle hud
-
 local frames, clock = 0, 0
 hook(RunService.RenderStepped, "hud", function(dt)
 	local t = tick()
@@ -1671,9 +1629,3 @@ hook(RunService.RenderStepped, "hud", function(dt)
 end)
 
 getgenv()._2fi21 = cleanup
-
-end, function(e)
-	return tostring(e) .. "\n" .. debug.traceback()
-end)
-
-if not bootOk then report("main", bootErr) end
