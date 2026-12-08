@@ -1,4 +1,4 @@
-local VER = "5.0.2"
+local VER = "5.0.3"
 local BASE = "https://cdn.jsdelivr.net/gh/2fi21/2fi21@main/"
 
 if getgenv()._2fi21 then pcall(getgenv()._2fi21) end
@@ -12,7 +12,6 @@ local function fetch(path)
 end
 
 local function strip(src)
-	src = src:gsub("\\r", "")
 	src = src:gsub("```[%w]*", "")
 	local out = {}
 	for line in (src .. "\n"):gmatch("(.-)\n") do
